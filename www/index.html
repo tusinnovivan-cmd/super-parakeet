@@ -26,6 +26,14 @@ body{
 button,input,textarea{font:inherit;color:inherit}
 button{cursor:pointer;background:none;border:0}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+/* Новый год: лёгкое оформление (снег на 1 canvas, гирлянда на 1 svg, только opacity) */
+#ny{position:fixed;inset:0;z-index:14;pointer-events:none;overflow:hidden;contain:strict}
+#ny canvas{position:absolute;left:0;top:0;width:100%;height:100%;display:block}
+#ny svg{position:absolute;left:0;top:env(safe-area-inset-top,0px);display:block;overflow:visible}
+.nyb{animation:nyt 2.6s ease-in-out infinite}.nyb.b{animation-delay:-.9s}.nyb.c{animation-delay:-1.8s}
+@keyframes nyt{0%,100%{opacity:1}50%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){.nyb{animation:none}}
+
 .wrap{max-width:560px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
 h1{font:700 34px/1 var(--display);letter-spacing:.04em;text-transform:uppercase;margin:0}
 .top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px}
@@ -471,6 +479,7 @@ html[data-ds=ci] .day.empty{border-radius:50%}
     </div>
     <div class="sec" data-tab="i"><h4>Шрифт</h4><div class="chips" id="fonts"></div></div>
     <div class="sec" data-tab="i"><h4>Углы элементов</h4><div class="chips" id="rads"></div></div>
+    <div class="sec" data-tab="i"><h4>Новогоднее оформление</h4><div class="chips" id="nys"></div><p class="msg" style="margin:0">Снег и гирлянда. Показывается с 1 декабря по 14 января</p></div>
     <div class="sec" data-tab="i"><h4>Форма дней</h4><div class="chips" id="dshape"></div></div>
     <div class="sec" data-tab="i"><h4>Цвет акцента</h4><div class="sws" id="accs"></div><input type="color" id="accColor" class="colorin" aria-label="Свой цвет акцента"></div>
     <div class="sec" data-tab="i"><h4>Цвет выбранных мышц</h4><div class="sws" id="muss"></div><input type="color" id="musColor" class="colorin" aria-label="Свой цвет мышц"></div>
@@ -1419,6 +1428,7 @@ html[data-ds=ci] .day.empty{border-radius:50%}
     try{
       LN.getPending().then(function(p){return p.notifications&&p.notifications.length?LN.cancel({notifications:p.notifications.map(function(n){return{id:n.id}})}):0}).then(function(){
         var now=Date.now(),list=rems.filter(function(r){return remAt(r).getTime()>now}).map(function(r){return{id:nid(r),title:'body skill',body:r.x,schedule:{at:remAt(r),allowWhileIdle:true}}});
+        var ny=nyItem();if(ny)list.push(ny);
         if(list.length)return LN.schedule({notifications:list});
       }).catch(function(){});
     }catch(e){}
@@ -1485,7 +1495,95 @@ html[data-ds=ci] .day.empty{border-radius:50%}
         .catch(function(e){$('rmMsg').textContent='Ошибка: '+(e&&e.message||e)});
     });
   };
-  remLoad();remRefresh();remSchedule();
+  /* новогоднее поздравление: 31.12.2026 23:55 МСК, одноразовое локальное уведомление */
+  var NY_AT=new Date('2026-12-31T23:55:00+03:00');
+  function nyItem(){
+    if(NY_AT.getTime()<=Date.now())return null;
+    return{id:20261231,title:'С Новым годом! 🎉',body:'Пусть в этом году твой кристалл растёт, а серия не прерывается. Увидимся в зале 💎',schedule:{at:NY_AT,allowWhileIdle:true}};
+  }
+  function nyPerm(){
+    var LN=remLN();if(!LN||!nyItem())return;
+    try{LN.checkPermissions().then(function(r){
+      if(r.display==='granted'||r.display==='denied')return;
+      return LN.requestPermissions().then(function(q){if(q.display==='granted')remSchedule()});
+    }).catch(function(){})}catch(e){}
+  }
+  remLoad();remRefresh();remSchedule();nyPerm();
+  /* Новый год: снег + гирлянда. Лёгкое: ~20-36 хлопьев, 30 кадров/с, пауза в фоне */
+  (function(){try{
+    var layer=null,cv=null,cx=null,fl=[],raf=0,last=0,W=0,H=0,rt=0;
+    var reduce=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var low=(navigator.hardwareConcurrency||4)<=4||(navigator.deviceMemory||4)<=2;
+    var N=low?26:42;
+    function season(){var d=new Date(),m=d.getMonth();return m===11||(m===0&&d.getDate()<=14)}
+    function wanted(){return season()&&lsGet('gd-ny')!=='off'}
+    function mkFlakes(){
+      fl=[];for(var i=0;i<N;i++){var r=1.1+Math.random()*2.1;fl.push({x:Math.random()*W,y:Math.random()*H,r:r,v:16+r*13,p:Math.random()*6.28,w:.4+Math.random()*.6})}
+    }
+    function garland(){
+      var w=window.innerWidth,n=Math.max(3,Math.round(w/86)),sw=w/n,dep=13,k=5,h=34;
+      var cols=['#ff4d4d','#ffd447','#43d17a','#4da3ff'],ns='http://www.w3.org/2000/svg';
+      var o='<svg xmlns="'+ns+'" width="'+w+'" height="'+h+'" viewBox="0 0 '+w+' '+h+'" aria-hidden="true"><defs>';
+      cols.forEach(function(c,i){o+='<radialGradient id="nyg'+i+'"><stop offset="0" stop-color="#fff"/><stop offset=".35" stop-color="'+c+'"/><stop offset="1" stop-color="'+c+'" stop-opacity=".0"/></radialGradient>'});
+      o+='</defs><path d="M0 2';
+      for(var i=0;i<n;i++)o+=' Q'+(i*sw+sw/2).toFixed(1)+' '+(2+dep*2)+' '+((i+1)*sw).toFixed(1)+' 2';
+      o+='" fill="none" stroke="#1f2a24" stroke-width="1.4" opacity=".85"/>';
+      var g=['','',''],c=0;
+      for(var i=0;i<n;i++){
+        var x0=i*sw,x1=x0+sw,cxp=x0+sw/2;
+        for(var j=0;j<k;j++){
+          var t=(j+.5)/k,u=1-t,bx=u*u*x0+2*u*t*cxp+t*t*x1,by=u*u*2+2*u*t*(2+dep*2)+t*t*2;
+          var ci=c%4,gi=c%3;c++;
+          g[gi]+='<circle cx="'+bx.toFixed(1)+'" cy="'+(by+6).toFixed(1)+'" r="6.5" fill="url(#nyg'+ci+')" opacity=".55"/><rect x="'+(bx-1).toFixed(1)+'" y="'+(by+.5).toFixed(1)+'" width="2" height="3" fill="#1f2a24"/><circle cx="'+bx.toFixed(1)+'" cy="'+(by+6).toFixed(1)+'" r="2.8" fill="'+cols[ci]+'"/>';
+        }
+      }
+      o+='<g class="nyb a">'+g[0]+'</g><g class="nyb b">'+g[1]+'</g><g class="nyb c">'+g[2]+'</g></svg>';
+      return o;
+    }
+    function size(){
+      W=window.innerWidth;H=window.innerHeight;
+      if(cv){cv.width=W;cv.height=H}
+      if(layer){var old=layer.querySelector('svg');if(old)old.remove();layer.insertAdjacentHTML('afterbegin',garland())}
+      mkFlakes();
+    }
+    function frame(t){
+      raf=requestAnimationFrame(frame);
+      if(t-last<33)return;
+      var dt=Math.min(.1,(t-last)/1000);last=t;
+      cx.clearRect(0,0,W,H);
+      cx.fillStyle='rgba(255,255,255,.88)';cx.beginPath();
+      for(var i=0;i<fl.length;i++){
+        var f=fl[i];f.y+=f.v*dt;f.p+=f.w*dt;f.x+=Math.sin(f.p)*12*dt;
+        if(f.y>H+4){f.y=-4;f.x=Math.random()*W}
+        if(f.x<-4)f.x=W+4;else if(f.x>W+4)f.x=-4;
+        cx.moveTo(f.x+f.r,f.y);cx.arc(f.x,f.y,f.r,0,6.2832);
+      }
+      cx.fill();
+    }
+    function go(){if(!raf&&cv&&!document.hidden){last=0;raf=requestAnimationFrame(frame)}}
+    function stop(){if(raf){cancelAnimationFrame(raf);raf=0}}
+    function apply(){
+      if(wanted()){
+        if(!layer){
+          layer=document.createElement('div');layer.id='ny';
+          if(!reduce){cv=document.createElement('canvas');cx=cv.getContext('2d');layer.appendChild(cv)}
+          document.body.appendChild(layer);size();
+        }
+        go();
+      }else{stop();if(layer){layer.remove();layer=null;cv=null;cx=null}}
+    }
+    document.addEventListener('visibilitychange',function(){document.hidden?stop():go()});
+    window.addEventListener('resize',function(){clearTimeout(rt);rt=setTimeout(function(){if(layer)size()},250)});
+    window.drawNy=function(){
+      var on=lsGet('gd-ny')!=='off',box=$('nys');if(!box)return;box.innerHTML='';
+      [[true,'Включено'],[false,'Выключено']].forEach(function(o){
+        var b=document.createElement('button');b.className='chip'+(o[0]===on?' on':'');b.textContent=o[1];
+        b.onclick=function(){lsSet('gd-ny',o[0]?null:'off');apply();window.drawNy()};box.appendChild(b);
+      });
+    };
+    var sb=$('setBtn');if(sb)sb.addEventListener('click',function(){window.drawNy()});
+    apply();
+  }catch(e){}})();
   /* 3D crystals */
 window.__c3lv=function(){var inf=streakInfo(),n=inf.alive?inf.n:0;return Math.min(5,Math.floor(n/10))};
   window.__c3init=function(){var run=false,D=window.CRY3D,LVL=window.__c3lv();
